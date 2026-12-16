@@ -31,6 +31,7 @@ export const TripListView: React.FC = () => {
   const [joinOpen, setJoinOpen] = useState(false);
   const [inviteInput, setInviteInput] = useState('');
   const [joinerName, setJoinerName] = useState('');
+  const [joining, setJoining] = useState(false);
   const [joinFeedback, setJoinFeedback] = useState<{ ok: boolean; message: string } | null>(null);
 
   const handleOpenCreate = () => {
@@ -51,14 +52,19 @@ export const TripListView: React.FC = () => {
     }
   };
 
-  const handleJoinSubmit = (e: React.FormEvent) => {
+  const handleJoinSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = joinTripByToken(inviteInput, joinerName);
-    setJoinFeedback(res);
-    if (res.ok) {
-      setInviteInput('');
-      setJoinerName('');
-      setJoinOpen(false);
+    setJoining(true);
+    try {
+      const res = await joinTripByToken(inviteInput, joinerName);
+      setJoinFeedback(res);
+      if (res.ok) {
+        setInviteInput('');
+        setJoinerName('');
+        setJoinOpen(false);
+      }
+    } finally {
+      setJoining(false);
     }
   };
 
@@ -250,7 +256,7 @@ export const TripListView: React.FC = () => {
         title="Join a Shared Trip"
         subtitle="Enter your name and paste the invitation link or code shared by the trip owner."
       >
-        <form onSubmit={handleJoinSubmit} className="space-y-4">
+        <form onSubmit={(e) => void handleJoinSubmit(e)} className="space-y-4">
           {joinFeedback && (
             <div
               className={`p-3 rounded-xl text-sm border ${
@@ -301,9 +307,10 @@ export const TripListView: React.FC = () => {
             </button>
             <button
               type="submit"
-              className="px-5 py-2 rounded-xl text-sm font-semibold bg-sky-600 text-white hover:bg-sky-700"
+              disabled={joining}
+              className="px-5 py-2 rounded-xl text-sm font-semibold bg-sky-600 text-white hover:bg-sky-700 disabled:opacity-60"
             >
-              Join Trip
+              {joining ? 'Joining...' : 'Join Trip'}
             </button>
           </div>
         </form>

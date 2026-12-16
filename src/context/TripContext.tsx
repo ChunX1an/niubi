@@ -1,5 +1,5 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { DEMO_USERS, generateDaysForRange } from '../services/seedData';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { generateDaysForRange } from '../services/seedData';
 import { storageService } from '../services/storageService';
 import type {
   Accommodation,
@@ -12,9 +12,8 @@ import type {
   WheelOption,
 } from '../types/travel';
 
-const USERS_STORAGE_KEY = 'wayfarer_users_v1';
-const ACTIVE_USER_KEY = 'wayfarer_active_user_v1';
-const AVATAR_PALETTE = ['#0284c7', '#ea580c', '#4f46e5', '#059669', '#db2777', '#0284c7', '#d97706'];
+const MY_PROFILE_KEY = 'wayfarer_my_profile_v1';
+const AVATAR_PALETTE = ['#0284c7', '#ea580c', '#4f46e5', '#059669', '#db2777', '#0891b2', '#d97706'];
 
 interface CreateTripInput {
   name: string;
@@ -27,9 +26,8 @@ interface CreateTripInput {
 
 interface TripContextValue {
   currentUser: UserProfile;
-  allDemoUsers: UserProfile[];
-  setCurrentUserId: (userId: string) => void;
-  addCustomUser: (name: string, email?: string) => UserProfile;
+  needsOnboarding: boolean;
+  setMyProfileName: (name: string) => void;
 
   trips: Trip[];
   accessibleTrips: Trip[];
@@ -37,8 +35,8 @@ interface TripContextValue {
   activeTripId: string | null;
   setActiveTripId: (tripId: string | null) => void;
   lastSyncedAt: string;
+  cloudConnected: boolean;
 
-  /** Populated when the page is opened with ?invite=TOKEN so user can type their name before joining */
   pendingInviteToken: string | null;
   clearPendingInviteToken: () => void;
 
@@ -71,14 +69,14 @@ interface TripContextValue {
   joinTripByToken: (
     tokenOrUrl: string,
     joinerName?: string
-  ) => { ok: boolean; message: string; tripId?: string };
+  ) => Promise<{ ok: boolean; message: string; tripId?: string }>;
   removeMember: (tripId: string, memberUserId: string) => void;
 
   // Random Wheel Picker (FR-031 to FR-033)
   addWheelOption: (tripId: string, option: Omit<WheelOption, 'id'>) => void;
   removeWheelOption: (tripId: string, optionId: string) => void;
 
-  // Shared Expenses & Receipts (FR-037 to FR-046)
+  // Shared Expenses (FR-041 to FR-046)
   addExpenseReceipt: (tripId: string, receipt: Omit<ExpenseReceipt, 'id' | 'createdAt'>) => void;
   updateExpenseReceipt: (tripId: string, receipt: ExpenseReceipt) => void;
   deleteExpenseReceipt: (tripId: string, receiptId: string) => void;
@@ -93,96 +91,221 @@ interface TripContextValue {
 const TripContext = createContext<TripContextValue | null>(null);
 
 function makeId(prefix: string): string {
-  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+  const rand =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().slice(0, 12)
+      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  return `${prefix}-${rand}`;
 }
 
 function makeInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'TR';
+  if (parts.length === 0) return 'ME';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
-function loadUsers(): UserProfile[] {
-  try {
-    const raw = localStorage.getItem(USERS_STORAGE_KEY);
-    if (!raw) return DEMO_USERS;
-    const parsed = JSON.parse(raw) as UserProfile[];
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEMO_USERS;
-  } catch {
-    return DEMO_USERS;
+function pickAvatarColor(seed: string): string {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) {
+    hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
   }
+  return AVATAR_PALETTE[hash % AVATAR_PALETTE.length];
+}
+
+function loadOrCreateDeviceProfile(): { profile: UserProfile; isNamed: boolean } {
+  try {
+    const raw = localStorage.getItem(MY_PROFILE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as UserProfile;
+      if (parsed?.id && parsed?.name) {
+        return { profile: parsed, isNamed: true };
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  const newId = makeId('user');
+  return {
+    profile: {
+      id: newId,
+      name: 'Traveller',
+      email: '',
+      avatarColor: pickAvatarColor(newId),
+      initials: 'TR',
+    },
+    isNamed: false,
+  };
 }
 
 export const TripProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [users, setUsers] = useState<UserProfile[]>(() => loadUsers());
-  const [currentUserId, setCurrentUserIdState] = useState<string>(() => {
-    const saved = sessionStorage.getItem(ACTIVE_USER_KEY);
-    return saved || DEMO_USERS[0].id;
-  });
-  const [trips, setTrips] = useState<Trip[]>(() => storageService.loadTrips());
+  const initial = useMemo(() => loadOrCreateDeviceProfile(), []);
+  const [currentUser, setCurrentUser] = useState<UserProfile>(initial.profile);
+  const [hasNamedProfile, setHasNamedProfile] = useState<boolean>(initial.isNamed);
+
+  const [trips, setTrips] = useState<Trip[]>(() => storageService.loadLocalTrips());
   const [activeTripId, setActiveTripId] = useState<string | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<string>(() => new Date().toISOString());
+  const [cloudConnected, setCloudConnected] = useState<boolean>(false);
   const [pendingInviteToken, setPendingInviteToken] = useState<string | null>(() => {
     const params = new URLSearchParams(window.location.search);
     return params.get('invite')?.trim().toUpperCase() || null;
   });
 
-  const setCurrentUserId = useCallback((userId: string) => {
-    setCurrentUserIdState(userId);
+  // Track last local mutation timestamp so background polling never overwrites an in-flight local edit
+  const lastLocalWriteRef = useRef<number>(0);
+
+  const persistProfile = useCallback((profile: UserProfile) => {
+    setCurrentUser(profile);
+    setHasNamedProfile(true);
     try {
-      sessionStorage.setItem(ACTIVE_USER_KEY, userId);
+      localStorage.setItem(MY_PROFILE_KEY, JSON.stringify(profile));
     } catch {
-      // ignore storage errors
+      // ignore
     }
   }, []);
 
-  const addCustomUser = useCallback(
-    (name: string, email?: string): UserProfile => {
-      const cleanName = name.trim() || 'Traveller';
-      const existing = users.find((u) => u.name.toLowerCase() === cleanName.toLowerCase());
-      if (existing) {
-        setCurrentUserId(existing.id);
-        return existing;
-      }
+  const commitTrips = useCallback((updater: (prev: Trip[]) => Trip[], changedTrip?: Trip) => {
+    lastLocalWriteRef.current = Date.now();
+    setTrips((prev) => {
+      const next = updater(prev);
+      storageService.saveLocalTrips(next);
+      setLastSyncedAt(new Date().toISOString());
+      return next;
+    });
+    if (changedTrip) {
+      void storageService.saveCloudTrip(changedTrip).then((ok) => {
+        if (ok) setCloudConnected(true);
+      });
+    }
+  }, []);
 
-      const newUser: UserProfile = {
-        id: makeId('user'),
-        name: cleanName,
-        email:
-          email?.trim() ||
-          `${cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '.')}@wayfarer.trip`,
-        avatarColor: AVATAR_PALETTE[users.length % AVATAR_PALETTE.length],
-        initials: makeInitials(cleanName),
-      };
-
-      const nextUsers = [...users, newUser];
-      setUsers(nextUsers);
-      try {
-        localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(nextUsers));
-      } catch {
-        // ignore
+  const mutateTrip = useCallback(
+    (tripId: string, fn: (trip: Trip) => Trip) => {
+      let updatedTarget: Trip | undefined;
+      lastLocalWriteRef.current = Date.now();
+      setTrips((prev) => {
+        const next = prev.map((t) => {
+          if (t.id !== tripId) return t;
+          updatedTarget = { ...fn(t), updatedAt: new Date().toISOString() };
+          return updatedTarget;
+        });
+        storageService.saveLocalTrips(next);
+        setLastSyncedAt(new Date().toISOString());
+        return next;
+      });
+      if (updatedTarget) {
+        void storageService.saveCloudTrip(updatedTarget).then((ok) => {
+          if (ok) setCloudConnected(true);
+        });
       }
-      setCurrentUserId(newUser.id);
-      return newUser;
     },
-    [users, setCurrentUserId]
+    []
   );
 
-  const currentUser = useMemo(
-    () => users.find((u) => u.id === currentUserId) ?? users[0],
-    [users, currentUserId]
+  const setMyProfileName = useCallback(
+    (name: string) => {
+      const cleanName = name.trim();
+      if (!cleanName) return;
+      const updatedProfile: UserProfile = {
+        ...currentUser,
+        name: cleanName,
+        initials: makeInitials(cleanName),
+        avatarColor: pickAvatarColor(currentUser.id),
+      };
+      persistProfile(updatedProfile);
+
+      // Keep the user's name updated in all trips they belong to
+      setTrips((prev) => {
+        const next = prev.map((t) => {
+          if (!t.members.some((m) => m.userId === updatedProfile.id)) return t;
+          const updatedTrip: Trip = {
+            ...t,
+            members: t.members.map((m) =>
+              m.userId === updatedProfile.id
+                ? {
+                    ...m,
+                    name: updatedProfile.name,
+                    initials: updatedProfile.initials,
+                    avatarColor: updatedProfile.avatarColor,
+                  }
+                : m
+            ),
+            updatedAt: new Date().toISOString(),
+          };
+          void storageService.saveCloudTrip(updatedTrip);
+          return updatedTrip;
+        });
+        storageService.saveLocalTrips(next);
+        return next;
+      });
+    },
+    [currentUser, persistProfile]
   );
 
-  // Sync trips AND custom users across tabs in real time
+  // Local multi-tab sync
   useEffect(() => {
-    const unsub = storageService.subscribe((updatedTrips) => {
+    return storageService.subscribeLocal((updatedTrips) => {
       setTrips(updatedTrips);
-      setUsers(loadUsers());
       setLastSyncedAt(new Date().toISOString());
     });
-    return unsub;
   }, []);
+
+  // Cross-device cloud polling sync (every 3.5s while tab is visible)
+  useEffect(() => {
+    let active = true;
+
+    const syncFromCloud = async () => {
+      if (document.visibilityState === 'hidden') return;
+      // Give just-sent writes 1.5s to land before polling overwrites
+      if (Date.now() - lastLocalWriteRef.current < 1500) return;
+
+      const { trips: cloudTrips, cloudAvailable } = await storageService.fetchCloudTrips(
+        currentUser.id
+      );
+      if (!active) return;
+      setCloudConnected(cloudAvailable);
+
+      if (cloudAvailable) {
+        setTrips((prev) => {
+          // If local had trips created before cloud connected, push them up seamlessly
+          const cloudIds = new Set(cloudTrips.map((t) => t.id));
+          const localOnly = prev.filter(
+            (t) =>
+              !cloudIds.has(t.id) &&
+              (t.ownerId === currentUser.id || t.members.some((m) => m.userId === currentUser.id))
+          );
+          for (const lt of localOnly) {
+            void storageService.saveCloudTrip(lt);
+          }
+
+          const merged = [...cloudTrips, ...localOnly];
+          storageService.saveLocalTrips(merged);
+          return merged;
+        });
+        setLastSyncedAt(new Date().toISOString());
+      }
+    };
+
+    void syncFromCloud();
+    const intervalId = window.setInterval(() => {
+      void syncFromCloud();
+    }, 3500);
+
+    const handleVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void syncFromCloud();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisible);
+
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisible);
+    };
+  }, [currentUser.id]);
 
   const clearPendingInviteToken = useCallback(() => {
     setPendingInviteToken(null);
@@ -195,26 +318,6 @@ export const TripProvider: React.FC<{ children: React.ReactNode }> = ({ children
       window.history.replaceState({}, '', nextUrl);
     }
   }, []);
-
-  const commitTrips = useCallback((updater: (prev: Trip[]) => Trip[]) => {
-    setTrips((prev) => {
-      const next = updater(prev);
-      storageService.saveTrips(next);
-      setLastSyncedAt(new Date().toISOString());
-      return next;
-    });
-  }, []);
-
-  const mutateTrip = useCallback(
-    (tripId: string, fn: (trip: Trip) => Trip) => {
-      commitTrips((prev) =>
-        prev.map((t) =>
-          t.id === tripId ? { ...fn(t), updatedAt: new Date().toISOString() } : t
-        )
-      );
-    },
-    [commitTrips]
-  );
 
   const accessibleTrips = useMemo(
     () =>
@@ -258,7 +361,6 @@ export const TripProvider: React.FC<{ children: React.ReactNode }> = ({ children
             joinedAt: new Date().toISOString(),
           },
         ],
-        // Automatically generate a ready-to-share invite link on creation
         inviteLinks: [
           {
             id: makeId('inv'),
@@ -274,7 +376,7 @@ export const TripProvider: React.FC<{ children: React.ReactNode }> = ({ children
         expenses: [],
         updatedAt: new Date().toISOString(),
       };
-      commitTrips((prev) => [newTrip, ...prev]);
+      commitTrips((prev) => [newTrip, ...prev], newTrip);
       return newTrip;
     },
     [commitTrips, currentUser]
@@ -296,13 +398,16 @@ export const TripProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [mutateTrip]
   );
 
-  const deleteTrip = useCallback(
-    (tripId: string) => {
-      commitTrips((prev) => prev.filter((t) => t.id !== tripId));
-      setActiveTripId((curr) => (curr === tripId ? null : curr));
-    },
-    [commitTrips]
-  );
+  const deleteTrip = useCallback((tripId: string) => {
+    lastLocalWriteRef.current = Date.now();
+    setTrips((prev) => {
+      const next = prev.filter((t) => t.id !== tripId);
+      storageService.saveLocalTrips(next);
+      return next;
+    });
+    setActiveTripId((curr) => (curr === tripId ? null : curr));
+    void storageService.deleteCloudTrip(tripId);
+  }, []);
 
   const addItineraryItem = useCallback(
     (tripId: string, dayId: string, item: Omit<ItineraryItem, 'id'>) => {
@@ -455,10 +560,10 @@ export const TripProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   const joinTripByToken = useCallback(
-    (
+    async (
       tokenOrUrl: string,
       joinerName?: string
-    ): { ok: boolean; message: string; tripId?: string } => {
+    ): Promise<{ ok: boolean; message: string; tripId?: string }> => {
       let token = tokenOrUrl.trim();
       try {
         if (token.includes('invite=')) {
@@ -474,29 +579,62 @@ export const TripProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return { ok: false, message: 'Please enter an invitation code or link.' };
       }
 
+      // Build/save this device's own profile with the name the traveller typed!
+      const cleanName = joinerName?.trim() || currentUser.name;
+      const myProfile: UserProfile = {
+        ...currentUser,
+        name: cleanName,
+        initials: makeInitials(cleanName),
+        avatarColor: pickAvatarColor(currentUser.id),
+      };
+      persistProfile(myProfile);
+
+      // 1. Try cloud sync join first (works across different phones/devices!)
+      const cloudRes = await storageService.joinCloudTrip(token, myProfile);
+      if (cloudRes.cloudAvailable) {
+        setCloudConnected(true);
+        if (!cloudRes.ok || !cloudRes.trip) {
+          return { ok: false, message: cloudRes.message };
+        }
+        const joinedTrip = cloudRes.trip;
+        lastLocalWriteRef.current = Date.now();
+        setTrips((prev) => {
+          const exists = prev.some((t) => t.id === joinedTrip.id);
+          const next = exists
+            ? prev.map((t) => (t.id === joinedTrip.id ? joinedTrip : t))
+            : [joinedTrip, ...prev];
+          storageService.saveLocalTrips(next);
+          return next;
+        });
+        clearPendingInviteToken();
+        setActiveTripId(joinedTrip.id);
+        return { ok: true, message: cloudRes.message, tripId: joinedTrip.id };
+      }
+
+      // 2. Fallback to local trips if cloud KV isn't configured yet
       const targetTrip = trips.find((t) =>
         t.inviteLinks.some((l) => l.token.toUpperCase() === token && !l.revoked)
       );
-
       if (!targetTrip) {
-        return { ok: false, message: 'Invitation link is invalid or has been revoked.' };
+        return {
+          ok: false,
+          message:
+            'Invitation link not found. Make sure Cloudflare KV (TRIPS_KV) is bound for cross-device invites.',
+        };
       }
 
-      // If the joiner typed a name, create or switch to that user profile!
-      const joiningUser = joinerName?.trim() ? addCustomUser(joinerName.trim()) : currentUser;
-
-      const alreadyMember = targetTrip.members.some((m) => m.userId === joiningUser.id);
+      const alreadyMember = targetTrip.members.some((m) => m.userId === myProfile.id);
       if (!alreadyMember) {
         mutateTrip(targetTrip.id, (trip) => ({
           ...trip,
           members: [
             ...trip.members,
             {
-              userId: joiningUser.id,
-              name: joiningUser.name,
-              email: joiningUser.email,
-              avatarColor: joiningUser.avatarColor,
-              initials: joiningUser.initials,
+              userId: myProfile.id,
+              name: myProfile.name,
+              email: myProfile.email,
+              avatarColor: myProfile.avatarColor,
+              initials: myProfile.initials,
               role: 'member',
               joinedAt: new Date().toISOString(),
             },
@@ -508,13 +646,11 @@ export const TripProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setActiveTripId(targetTrip.id);
       return {
         ok: true,
-        message: alreadyMember
-          ? `Opened "${targetTrip.name}" as ${joiningUser.name}.`
-          : `Joined "${targetTrip.name}" as ${joiningUser.name}!`,
+        message: `Joined "${targetTrip.name}" as ${myProfile.name}!`,
         tripId: targetTrip.id,
       };
     },
-    [trips, currentUser, addCustomUser, mutateTrip, clearPendingInviteToken]
+    [trips, currentUser, persistProfile, mutateTrip, clearPendingInviteToken]
   );
 
   const removeMember = useCallback(
@@ -614,15 +750,15 @@ export const TripProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const value: TripContextValue = {
     currentUser,
-    allDemoUsers: users,
-    setCurrentUserId,
-    addCustomUser,
+    needsOnboarding: !hasNamedProfile && !pendingInviteToken,
+    setMyProfileName,
     trips,
     accessibleTrips,
     activeTrip,
     activeTripId,
     setActiveTripId,
     lastSyncedAt,
+    cloudConnected,
     pendingInviteToken,
     clearPendingInviteToken,
     createTrip,

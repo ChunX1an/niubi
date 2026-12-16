@@ -20,7 +20,8 @@ interface CollaborationPanelProps {
 }
 
 export const CollaborationPanel: React.FC<CollaborationPanelProps> = ({ trip }) => {
-  const { currentUser, generateInviteLink, revokeInviteLink, removeMember } = useTrips();
+  const { currentUser, cloudConnected, generateInviteLink, revokeInviteLink, removeMember } =
+    useTrips();
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const isOwner = trip.ownerId === currentUser.id;
@@ -38,19 +39,20 @@ export const CollaborationPanel: React.FC<CollaborationPanelProps> = ({ trip }) 
 
   return (
     <div className="space-y-6">
-      {/* Live Real-Time Sync Info Banner (FR-029) */}
+      {/* Live Cross-Device Sync Banner (FR-029) */}
       <div className="rounded-2xl bg-sky-50 border border-sky-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-start gap-3">
           <Radio className="w-5 h-5 text-sky-600 shrink-0 mt-0.5 animate-pulse" />
           <div>
             <h3 className="text-sm font-bold text-sky-950">
-              Real-Time Collaboration Active (Local Multi-Tab Sync)
+              {cloudConnected
+                ? 'Live Cross-Device Sync Active'
+                : 'Real-Time Sync Ready (Bind TRIPS_KV on Cloudflare for Multi-Device)'}
             </h3>
             <p className="text-xs text-sky-800 mt-0.5">
-              Changes to itineraries, routes, and shared expenses sync instantly across open tabs.
               {isLocalhost
-                ? ' Because you are on localhost, click "Test in New Tab" on any link below to join as a friend and type their name! (Once deployed online, anyone on any device can open the link.)'
-                : ' Share any active invite link below so friends can type their name and join.'}
+                ? 'Copy any invite link below and open it in an Incognito window (or another browser) — they will type their own name, get their own profile, and appear live in your Members & Expenses!'
+                : 'Share any invite link below with your travellers — they will type their own name on their phone and automatically sync into your itinerary and expense splits.'}
             </p>
           </div>
         </div>
