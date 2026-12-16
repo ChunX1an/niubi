@@ -6,5 +6,11 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application"
-  }
+  },
+  "kv_namespaces": [
+    {
+      "binding": "TRIPS_KV",
+      "id": "c3119f384ab8440db1e8adc83deb967b"
+    }
+  ]
 }
