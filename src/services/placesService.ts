@@ -27,11 +27,13 @@ export interface ParsedMapsLink {
   coordinates?: Coordinates;
   queryFallback?: string;
   isShortLink?: boolean;
+  shortUrl?: string;
+  extractedTextHint?: string;
 }
 
 /**
- * Parses full Google Maps URLs (place URLs, @lat,lng, !3dlat!4dlng, ?q= / ?query=)
- * or raw "lat, lng" coordinates completely locally in the browser (no API key needed).
+ * Parses full Google Maps URLs, phone-shared maps.app.goo.gl links (even with surrounding text),
+ * or raw "lat, lng" coordinates completely safely (no API key needed).
  */
 export function parseGoogleMapsInput(input: string): ParsedMapsLink | null {
   const text = input.trim();
@@ -47,22 +49,34 @@ export function parseGoogleMapsInput(input: string): ParsedMapsLink | null {
     }
   }
 
-  // 2. Shortened Google Maps links (cannot be resolved client-side due to CORS)
-  if (/^https?:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps)\//i.test(text)) {
-    return { isShortLink: true };
+  // Extract any embedded URL from phone share text (e.g. "Jonker Street\nhttps://maps.app.goo.gl/xyz")
+  const urlMatch = text.match(/https?:\/\/[^\s]+/i);
+  const extractedUrl = urlMatch ? urlMatch[0].replace(/[),.;]+$/, '') : '';
+  const surroundingText = urlMatch
+    ? text.replace(urlMatch[0], '').replace(/\s+/g, ' ').trim()
+    : '';
+
+  // 2. Shortened phone Google Maps links (maps.app.goo.gl or goo.gl/maps)
+  if (extractedUrl && /^https?:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps)\//i.test(extractedUrl)) {
+    return {
+      isShortLink: true,
+      shortUrl: extractedUrl,
+      extractedTextHint: surroundingText || undefined,
+    };
   }
 
-  // 3. Full Google Maps URLs
-  if (!/google\.[a-z.]+\/maps/i.test(text)) {
+  // 3. Full Google Maps URLs (desktop or mobile, including maps.google.com)
+  const targetUrl = extractedUrl || text;
+  if (!/(google\.[a-z.]+\/maps|maps\.google\.[a-z.]+)/i.test(targetUrl)) {
     return null;
   }
 
-  let name: string | undefined;
+  let name: string | undefined = surroundingText || undefined;
   let coordinates: Coordinates | undefined;
   let queryFallback: string | undefined;
 
   // Extract place name from /maps/place/<Place+Name>/
-  const placeMatch = text.match(/\/maps\/place\/([^/?#]+)/i);
+  const placeMatch = targetUrl.match(/\/maps\/place\/([^/?#]+)/i);
   if (placeMatch?.[1]) {
     try {
       const decoded = decodeURIComponent(placeMatch[1].replace(/\+/g, ' ')).trim();
@@ -75,7 +89,7 @@ export function parseGoogleMapsInput(input: string): ParsedMapsLink | null {
   }
 
   // Prefer exact pin coordinates (!3d<lat>!4d<lng>) over camera center (@<lat>,<lng>)
-  const pinMatch = text.match(/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/);
+  const pinMatch = targetUrl.match(/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/);
   if (pinMatch) {
     const lat = Number.parseFloat(pinMatch[1]);
     const lng = Number.parseFloat(pinMatch[2]);
@@ -85,7 +99,7 @@ export function parseGoogleMapsInput(input: string): ParsedMapsLink | null {
   }
 
   if (!coordinates) {
-    const atMatch = text.match(/@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/);
+    const atMatch = targetUrl.match(/@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/);
     if (atMatch) {
       const lat = Number.parseFloat(atMatch[1]);
       const lng = Number.parseFloat(atMatch[2]);
@@ -97,8 +111,8 @@ export function parseGoogleMapsInput(input: string): ParsedMapsLink | null {
 
   // Check ?q= or ?query= params
   try {
-    const url = new URL(text);
-    const qParam = url.searchParams.get('query') || url.searchParams.get('q');
+    const url = new URL(targetUrl);
+    const qParam = url.searchParams.get('query') || url.searchParams.get('q') || url.searchParams.get('ll');
     if (qParam) {
       const qCoord = qParam.trim().match(/^(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)$/);
       if (qCoord && !coordinates) {
@@ -116,7 +130,7 @@ export function parseGoogleMapsInput(input: string): ParsedMapsLink | null {
   }
 
   if (!coordinates && !name && !queryFallback) return null;
-  return { name, coordinates, queryFallback };
+  return { name, coordinates, queryFallback: queryFallback || (!coordinates ? name : undefined) };
 }
 
 export async function reverseGeocode(coords: Coordinates): Promise<{ name: string; address: string } | null> {
@@ -148,13 +162,53 @@ export async function reverseGeocode(coords: Coordinates): Promise<{ name: strin
   }
 }
 
+async function expandShortMapsLink(shortUrl: string): Promise<string | null> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 7000);
+  try {
+    const res = await fetch(
+      `/api/resolve-maps-link?url=${encodeURIComponent(shortUrl)}`,
+      { signal: controller.signal }
+    );
+    window.clearTimeout(timer);
+    if (!res.ok) return null;
+    const data = (await res.json()) as { resolvedUrl?: string };
+    return typeof data.resolvedUrl === 'string' ? data.resolvedUrl : null;
+  } catch {
+    window.clearTimeout(timer);
+    return null;
+  }
+}
+
 export async function resolveGoogleMapsLink(input: string): Promise<{
   status: 'resolved' | 'short_link' | 'not_a_link';
   location?: LocationSuggestion;
 }> {
-  const parsed = parseGoogleMapsInput(input);
+  let parsed = parseGoogleMapsInput(input);
   if (!parsed) return { status: 'not_a_link' };
-  if (parsed.isShortLink) return { status: 'short_link' };
+
+  // Expand phone maps.app.goo.gl short links via our safe local resolver endpoint
+  if (parsed.isShortLink && parsed.shortUrl) {
+    const expanded = await expandShortMapsLink(parsed.shortUrl);
+    if (expanded) {
+      const reparsed = parseGoogleMapsInput(expanded);
+      if (reparsed && !reparsed.isShortLink) {
+        parsed = {
+          ...reparsed,
+          name: reparsed.name || parsed.extractedTextHint,
+        };
+      } else if (parsed.extractedTextHint) {
+        parsed = { name: parsed.extractedTextHint, queryFallback: parsed.extractedTextHint };
+      } else {
+        return { status: 'short_link' };
+      }
+    } else if (parsed.extractedTextHint) {
+      // Fallback if hosted purely statically without /api/resolve-maps-link: geocode the shared place name
+      parsed = { name: parsed.extractedTextHint, queryFallback: parsed.extractedTextHint };
+    } else {
+      return { status: 'short_link' };
+    }
+  }
 
   let coords = parsed.coordinates;
   let name = parsed.name;
@@ -167,11 +221,27 @@ export async function resolveGoogleMapsLink(input: string): Promise<{
       address = rev.address;
     }
   } else if (parsed.queryFallback) {
-    const hits = await autocompleteLocations(parsed.queryFallback);
-    if (hits[0]) {
-      coords = hits[0].coordinates;
-      if (!name) name = hits[0].name;
-      address = hits[0].address;
+    // Split comma-separated Google Maps query (e.g. "BM Duck Egg Char Koay Teow, 14000 Bukit Mertajam, Penang")
+    const parts = parsed.queryFallback
+      .split(',')
+      .map((p) => p.trim())
+      .filter(Boolean);
+
+    if (parts.length > 1) {
+      name = parts[0];
+      address = parts.slice(1).join(', ');
+    }
+
+    // Progressively try full query first, then street/postcode/area if small shop isn't indexed in OSM
+    for (let start = 0; start < parts.length; start++) {
+      const candidateQuery = parts.slice(start).join(', ');
+      const hits = await autocompleteLocations(candidateQuery);
+      if (hits[0]) {
+        coords = hits[0].coordinates;
+        if (!name) name = hits[0].name;
+        if (!address) address = hits[0].address;
+        break;
+      }
     }
   }
 
@@ -359,10 +429,75 @@ export async function autocompleteLocations(
   return results;
 }
 
+export async function searchMapLocations(
+  query: string,
+  destinationHint: string,
+  mapCenter?: Coordinates
+): Promise<{
+  results: LocationSuggestion[];
+  notice?: string;
+}> {
+  const q = query.trim();
+  if (q.length < 2) return { results: [] };
+
+  // 1. Check if the user pasted a phone/desktop Google Maps link or raw coordinates
+  const linkRes = await resolveGoogleMapsLink(q);
+  if (linkRes.status === 'resolved' && linkRes.location) {
+    return { results: [linkRes.location] };
+  }
+  if (linkRes.status === 'short_link') {
+    return {
+      results: [],
+      notice:
+        'Could not expand this short maps.app.goo.gl link. Make sure you are running locally or paste the full google.com/maps URL / coordinates.',
+    };
+  }
+
+  // 2. Search nearby matching places (e.g. "McDonald's" -> every nearby McDonald's in the destination)
+  const searchQuery =
+    destinationHint && !q.toLowerCase().includes(destinationHint.toLowerCase().split(',')[0])
+      ? `${q} ${destinationHint}`
+      : q;
+
+  const raw = await fetchNominatim(searchQuery, 15, mapCenter);
+  const seen = new Set<string>();
+  const mapped: LocationSuggestion[] = [];
+
+  raw.forEach((item, idx) => {
+    const loc = itemToLocationSuggestion(item, idx);
+    if (!loc) return;
+    // Deduplicate by coordinate grid (~50m) so multiple branches of McDonald's ALL show up!
+    const key = `${loc.name.toLowerCase()}|${loc.coordinates.lat.toFixed(3)}|${loc.coordinates.lng.toFixed(3)}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    mapped.push(loc);
+  });
+
+  // Fallback without destination appended if user searched a place in another city/area
+  if (mapped.length === 0 && searchQuery !== q) {
+    const broader = await fetchNominatim(q, 12, mapCenter);
+    broader.forEach((item, idx) => {
+      const loc = itemToLocationSuggestion(item, idx);
+      if (!loc) return;
+      const key = `${loc.name.toLowerCase()}|${loc.coordinates.lat.toFixed(3)}|${loc.coordinates.lng.toFixed(3)}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      mapped.push(loc);
+    });
+  }
+
+  return {
+    results: mapped,
+    notice: mapped.length === 0 ? `No places found for "${q}". Try another name or paste a Google Maps link.` : undefined,
+  };
+}
+
 export async function geocodePlace(query: string): Promise<Coordinates | null> {
   const results = await autocompleteLocations(query);
   return results[0]?.coordinates ?? null;
 }
+
+const accommodationCache = new Map<string, LocationSuggestion[]>();
 
 export async function searchNearbyAccommodations(
   destination: string,
@@ -370,7 +505,37 @@ export async function searchNearbyAccommodations(
 ): Promise<LocationSuggestion[]> {
   const dest = destination.trim();
   if (!dest) return [];
-  return autocompleteLocations(`hotel in ${dest}`, biasCoordinates);
+
+  const cacheKey = dest.toLowerCase();
+  const cached = accommodationCache.get(cacheKey);
+  if (cached) return cached;
+
+  const queries = [
+    `hotel in ${dest}`,
+    `resort in ${dest}`,
+    `guesthouse in ${dest}`,
+    `hostel in ${dest}`,
+  ];
+
+  const seen = new Set<string>();
+  const allStays: LocationSuggestion[] = [];
+
+  for (const q of queries) {
+    const raw = await fetchNominatim(q, 10, biasCoordinates);
+    raw.forEach((item, idx) => {
+      const mapped = itemToLocationSuggestion(item, idx);
+      if (!mapped) return;
+      const key = mapped.name.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      allStays.push(mapped);
+    });
+  }
+
+  if (allStays.length > 0) {
+    accommodationCache.set(cacheKey, allStays);
+  }
+  return allStays;
 }
 
 const CURATED_PLACES: PlaceResult[] = [

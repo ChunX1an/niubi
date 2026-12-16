@@ -21,7 +21,7 @@ export const ModalDialog: React.FC<ModalDialogProps> = ({
   title,
   subtitle,
   children,
-  maxWidthClass = 'w-[min(92vw,36rem)]',
+  maxWidthClass = 'w-[min(94vw,36rem)]',
 }) => {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -89,23 +89,23 @@ export const ModalDialog: React.FC<ModalDialogProps> = ({
       <div
         className={`${maxWidthClass} max-h-[88dvh] flex flex-col rounded-2xl bg-white text-slate-900 border border-slate-200 overflow-hidden`}
       >
-        <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-slate-100">
-          <div>
-            <h1 id={titleId} className="text-lg font-semibold text-slate-900">
+        <div className="flex items-start justify-between gap-3 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100">
+          <div className="min-w-0">
+            <h1 id={titleId} className="text-base sm:text-lg font-semibold text-slate-900 break-words">
               {title}
             </h1>
-            {subtitle && <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>}
+            {subtitle && <p className="text-xs text-slate-500 mt-0.5 break-words">{subtitle}</p>}
           </div>
           <button
             type="button"
             onClick={() => dialogRef.current?.close()}
             aria-label="Close dialog"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
-        <div className="px-6 py-5 overflow-y-auto">{children}</div>
+        <div className="px-4 sm:px-6 py-4 sm:py-5 overflow-y-auto">{children}</div>
       </div>
     </dialog>
   );

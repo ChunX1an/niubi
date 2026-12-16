@@ -24,6 +24,7 @@ import {
   Edit3,
   GripVertical,
   Home,
+  Loader2,
   MapPin,
   Plus,
   Sparkles,
@@ -31,6 +32,7 @@ import {
   Utensils,
 } from 'lucide-react';
 import { useTrips } from '../../context/TripContext';
+import { autocompleteLocations, resolveGoogleMapsLink } from '../../services/placesService';
 import type {
   ActivityCategory,
   ItineraryItem,
@@ -58,7 +60,7 @@ const CATEGORY_META: Record<
   attraction: { label: 'Attraction', bg: 'bg-indigo-50', text: 'text-indigo-700', Icon: Compass },
   restaurant: { label: 'Restaurant', bg: 'bg-orange-50', text: 'text-orange-700', Icon: Utensils },
   cafe: { label: 'Cafe', bg: 'bg-amber-50', text: 'text-amber-700', Icon: Coffee },
-  activity: { label: 'Activity', bg: 'bg-teal-50', text: 'text-teal-700', Icon: Sparkles },
+  activity: { label: 'Activity', bg: 'bg-sky-50', text: 'text-sky-600', Icon: Sparkles },
 };
 
 function formatEndTime(startTime: string, durationMinutes: number): string {
@@ -105,14 +107,14 @@ const SortableStopCard: React.FC<SortableStopCardProps> = ({
       style={style}
       className={`group relative rounded-2xl bg-white border p-4 transition-all ${
         isDragging
-          ? 'border-teal-500 shadow-xl ring-2 ring-teal-200 opacity-95'
-          : 'border-slate-200 hover:border-teal-300 shadow-xs'
+          ? 'border-sky-500 shadow-xl ring-2 ring-sky-200 opacity-95'
+          : 'border-slate-200 hover:border-sky-300 shadow-xs'
       }`}
     >
       <div className="flex items-start gap-3">
         {/* Drag handle + stop number */}
         <div className="flex flex-col items-center gap-1.5 pt-0.5">
-          <span className="w-6 h-6 rounded-full bg-teal-700 text-white text-xs font-bold flex items-center justify-center">
+          <span className="w-6 h-6 rounded-full bg-sky-600 text-white text-xs font-bold flex items-center justify-center">
             {index + 1}
           </span>
           <button
@@ -130,7 +132,7 @@ const SortableStopCard: React.FC<SortableStopCardProps> = ({
         <div className="flex-1 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-md">
-              <Clock className="w-3 h-3 text-teal-700" />
+              <Clock className="w-3 h-3 text-sky-600" />
               {item.startTime}
               {endTime ? ` – ${endTime}` : ''} ({item.durationMinutes}m)
             </span>
@@ -145,18 +147,18 @@ const SortableStopCard: React.FC<SortableStopCardProps> = ({
           <button
             type="button"
             onClick={onFocusMap}
-            className="mt-1.5 text-left font-semibold text-slate-900 hover:text-teal-700 transition-colors block truncate w-full"
+            className="mt-1.5 text-left font-semibold text-slate-900 hover:text-sky-600 transition-colors block break-words w-full"
           >
             {item.name}
           </button>
 
-          <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5 truncate">
-            <MapPin className="w-3 h-3 shrink-0 text-slate-400" />
-            {item.location.address}
+          <p className="text-xs text-slate-500 flex items-start gap-1 mt-0.5 break-words">
+            <MapPin className="w-3 h-3 shrink-0 mt-0.5 text-slate-400" />
+            <span className="min-w-0 break-words">{item.location.address}</span>
           </p>
 
           {item.notes && (
-            <p className="mt-2 text-xs text-slate-600 bg-slate-50 border border-slate-100 rounded-lg px-2.5 py-1.5">
+            <p className="mt-2 text-xs text-slate-600 bg-slate-50 border border-slate-100 rounded-lg px-2.5 py-1.5 break-words">
               {item.notes}
             </p>
           )}
@@ -209,6 +211,7 @@ export const ItineraryPlanner: React.FC<ItineraryPlannerProps> = ({
   const [showAnchorEditor, setShowAnchorEditor] = useState(false);
   const [customStartName, setCustomStartName] = useState('');
   const [customEndName, setCustomEndName] = useState('');
+  const [resolvingAnchors, setResolvingAnchors] = useState(false);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -233,27 +236,56 @@ export const ItineraryPlanner: React.FC<ItineraryPlannerProps> = ({
     );
   };
 
-  const handleSaveAnchors = (e: React.FormEvent) => {
-    e.preventDefault();
+  const resolveAnchorPoint = async (rawInput: string): Promise<LocationPoint | null> => {
+    const trimmed = rawInput.trim();
+    if (!trimmed) return null;
+
+    // 1. Check if user pasted a phone or desktop Google Maps link / coordinates
+    const linkRes = await resolveGoogleMapsLink(trimmed);
+    if (linkRes.status === 'resolved' && linkRes.location) {
+      return {
+        name: linkRes.location.name,
+        address: linkRes.location.address,
+        coordinates: linkRes.location.coordinates,
+      };
+    }
+
+    // 2. Otherwise geocode the typed place name within the trip's destination
+    const hits = await autocompleteLocations(
+      `${trimmed} ${trip.destination}`,
+      trip.destinationCoordinates
+    );
+    if (hits[0]) {
+      return {
+        name: hits[0].name,
+        address: hits[0].address,
+        coordinates: hits[0].coordinates,
+      };
+    }
+
     const fallbackCoords =
       defaultAcc?.location.coordinates ??
       trip.destinationCoordinates ?? { lat: 4.2105, lng: 101.9758 };
-    const startOverride: LocationPoint | null = customStartName.trim()
-      ? {
-          name: customStartName.trim(),
-          address: `${customStartName.trim()}, ${trip.destination}`,
-          coordinates: fallbackCoords,
-        }
-      : null;
-    const endOverride: LocationPoint | null = customEndName.trim()
-      ? {
-          name: customEndName.trim(),
-          address: `${customEndName.trim()}, ${trip.destination}`,
-          coordinates: fallbackCoords,
-        }
-      : null;
-    setDayStartEnd(trip.id, selectedDay.id, startOverride, endOverride);
-    setShowAnchorEditor(false);
+    return {
+      name: trimmed,
+      address: `${trimmed}, ${trip.destination}`,
+      coordinates: fallbackCoords,
+    };
+  };
+
+  const handleSaveAnchors = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setResolvingAnchors(true);
+    try {
+      const [startOverride, endOverride] = await Promise.all([
+        resolveAnchorPoint(customStartName),
+        resolveAnchorPoint(customEndName),
+      ]);
+      setDayStartEnd(trip.id, selectedDay.id, startOverride, endOverride);
+      setShowAnchorEditor(false);
+    } finally {
+      setResolvingAnchors(false);
+    }
   };
 
   // Map legs to UI slots: if effectiveStart exists, leg[0] is Start -> Stop 1, leg[i] is Stop i -> Stop i+1
@@ -272,12 +304,12 @@ export const ItineraryPlanner: React.FC<ItineraryPlannerProps> = ({
               onClick={() => onSelectDay(day.id)}
               className={`shrink-0 px-3.5 py-2 rounded-xl text-left border transition-all ${
                 active
-                  ? 'bg-teal-700 text-white border-teal-700 shadow-xs'
-                  : 'bg-white text-slate-700 border-slate-200 hover:border-teal-300'
+                  ? 'bg-sky-600 text-white border-sky-600 shadow-xs'
+                  : 'bg-white text-slate-700 border-slate-200 hover:border-sky-300'
               }`}
             >
               <div className="text-xs font-bold">Day {day.dayNumber}</div>
-              <div className={`text-[11px] ${active ? 'text-teal-100' : 'text-slate-400'}`}>
+              <div className={`text-[11px] ${active ? 'text-sky-100' : 'text-slate-400'}`}>
                 {day.date.slice(5)} · {day.items.length} stops
               </div>
             </button>
@@ -306,7 +338,7 @@ export const ItineraryPlanner: React.FC<ItineraryPlannerProps> = ({
             }}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors"
           >
-            <Home className="w-3.5 h-3.5 text-teal-700" />
+            <Home className="w-3.5 h-3.5 text-sky-600" />
             Start / End
           </button>
           <button
@@ -315,7 +347,7 @@ export const ItineraryPlanner: React.FC<ItineraryPlannerProps> = ({
               setEditingItem(null);
               setModalOpen(true);
             }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-teal-700 text-white hover:bg-teal-800 shadow-xs transition-colors"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-sky-600 text-white hover:bg-sky-700 shadow-xs transition-colors"
           >
             <Plus className="w-3.5 h-3.5" />
             Add Stop
@@ -326,15 +358,15 @@ export const ItineraryPlanner: React.FC<ItineraryPlannerProps> = ({
       {/* Optional Start / End Override Editor (FR-013 & FR-025) */}
       {showAnchorEditor && (
         <form
-          onSubmit={handleSaveAnchors}
-          className="rounded-2xl bg-teal-50/70 border border-teal-200 p-4 space-y-3"
+          onSubmit={(e) => void handleSaveAnchors(e)}
+          className="rounded-2xl bg-sky-50/70 border border-sky-200 p-4 space-y-3"
         >
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold text-teal-900">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-sky-900">
               Daily Route Start &amp; End Locations
             </p>
             {defaultAcc && (
-              <span className="text-[11px] text-teal-700">
+              <span className="text-[11px] text-sky-600">
                 Default accommodation: <strong>{defaultAcc.name}</strong>
               </span>
             )}
@@ -342,25 +374,29 @@ export const ItineraryPlanner: React.FC<ItineraryPlannerProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                Start Location (leave blank for accommodation)
+                Start Location (place name or Google Maps link)
               </label>
               <input
                 type="text"
                 value={customStartName}
                 onChange={(e) => setCustomStartName(e.target.value)}
-                placeholder={defaultAcc ? `Default: ${defaultAcc.name}` : 'e.g., Tokyo Station'}
+                placeholder={
+                  defaultAcc ? `Default: ${defaultAcc.name}` : 'Place name or Google Maps link...'
+                }
                 className="w-full px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs"
               />
             </div>
             <div>
               <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                End Location (leave blank for accommodation)
+                End Location (place name or Google Maps link)
               </label>
               <input
                 type="text"
                 value={customEndName}
                 onChange={(e) => setCustomEndName(e.target.value)}
-                placeholder={defaultAcc ? `Default: ${defaultAcc.name}` : 'e.g., Haneda Airport'}
+                placeholder={
+                  defaultAcc ? `Default: ${defaultAcc.name}` : 'Place name or Google Maps link...'
+                }
                 className="w-full px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs"
               />
             </div>
@@ -378,8 +414,10 @@ export const ItineraryPlanner: React.FC<ItineraryPlannerProps> = ({
             </button>
             <button
               type="submit"
-              className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-teal-700 text-white hover:bg-teal-800"
+              disabled={resolvingAnchors}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-sky-600 text-white hover:bg-sky-700 disabled:opacity-60"
             >
+              {resolvingAnchors && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               Apply
             </button>
           </div>
@@ -388,9 +426,9 @@ export const ItineraryPlanner: React.FC<ItineraryPlannerProps> = ({
 
       {/* Start Anchor Banner */}
       {effectiveStart && (
-        <div className="flex items-center justify-between px-4 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
+        <div className="flex items-center justify-between px-4 py-2.5 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-900">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="w-5 h-5 rounded-full bg-emerald-600 text-white text-[10px] font-bold flex items-center justify-center shrink-0">
+            <span className="w-5 h-5 rounded-full bg-sky-500 text-white text-[10px] font-bold flex items-center justify-center shrink-0">
               S
             </span>
             <span className="truncate">
@@ -398,7 +436,7 @@ export const ItineraryPlanner: React.FC<ItineraryPlannerProps> = ({
             </span>
           </div>
           {!selectedDay.customStart && (
-            <span className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700 shrink-0 ml-2">
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-sky-700 shrink-0 ml-2">
               Accommodation
             </span>
           )}

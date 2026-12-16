@@ -5,7 +5,7 @@ export const DEMO_USERS: UserProfile[] = [
     id: 'user-alex',
     name: 'Alex Tan',
     email: 'alex@wayfarer.demo',
-    avatarColor: '#0f766e',
+    avatarColor: '#0284c7',
     initials: 'AT',
   },
   {
@@ -83,7 +83,7 @@ export function createInitialSeedTrips(): Trip[] {
           userId: 'user-alex',
           name: 'Alex Tan',
           email: 'alex@wayfarer.demo',
-          avatarColor: '#0f766e',
+          avatarColor: '#0284c7',
           initials: 'AT',
           role: 'owner',
           joinedAt: '2026-03-01T09:00:00Z',

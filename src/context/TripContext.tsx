@@ -14,7 +14,7 @@ import type {
 
 const USERS_STORAGE_KEY = 'wayfarer_users_v1';
 const ACTIVE_USER_KEY = 'wayfarer_active_user_v1';
-const AVATAR_PALETTE = ['#0f766e', '#ea580c', '#4f46e5', '#059669', '#db2777', '#0284c7', '#d97706'];
+const AVATAR_PALETTE = ['#0284c7', '#ea580c', '#4f46e5', '#059669', '#db2777', '#0284c7', '#d97706'];
 
 interface CreateTripInput {
   name: string;

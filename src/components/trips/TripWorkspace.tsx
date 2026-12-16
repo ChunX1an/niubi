@@ -34,7 +34,7 @@ const TABS: Array<{ id: WorkspaceTab; label: string; Icon: React.FC<{ className?
 ];
 
 export const TripWorkspace: React.FC<TripWorkspaceProps> = ({ trip }) => {
-  const { getDayDefaultAccommodation, reorderItineraryItems } = useTrips();
+  const { getDayDefaultAccommodation, reorderItineraryItems, addItineraryItem } = useTrips();
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('itinerary');
   const [selectedDayId, setSelectedDayId] = useState<string>(trip.days[0]?.id ?? '');
   const [focusedItemId, setFocusedItemId] = useState<string | null>(null);
@@ -98,11 +98,11 @@ export const TripWorkspace: React.FC<TripWorkspaceProps> = ({ trip }) => {
   };
 
   return (
-    <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-      {/* Sub-navigation Tabs */}
+    <main className="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-5 overflow-x-hidden">
+      {/* Sub-navigation Tabs — scrollable horizontally on mobile without overflowing page */}
       <nav
         aria-label="Trip workspace sections"
-        className="flex items-center gap-1.5 overflow-x-auto bg-white p-1.5 rounded-2xl border border-slate-200 shadow-2xs"
+        className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto max-w-full bg-white p-1.5 rounded-2xl border border-slate-200 shadow-2xs snap-x"
       >
         {TABS.map(({ id, label, Icon }) => {
           const active = activeTab === id;
@@ -111,9 +111,9 @@ export const TripWorkspace: React.FC<TripWorkspaceProps> = ({ trip }) => {
               key={id}
               type="button"
               onClick={() => setActiveTab(id)}
-              className={`shrink-0 inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
+              className={`shrink-0 snap-start inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
                 active
-                  ? 'bg-teal-700 text-white shadow-xs'
+                  ? 'bg-sky-600 text-white shadow-xs'
                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
               }`}
             >
@@ -172,6 +172,20 @@ export const TripWorkspace: React.FC<TripWorkspaceProps> = ({ trip }) => {
               onClearPreviewPlace={() => setPreviewPlace(null)}
               onAcceptOptimizedOrder={(orderedIds) =>
                 reorderItineraryItems(trip.id, selectedDay.id, orderedIds)
+              }
+              onQuickAddPlace={(place) =>
+                addItineraryItem(trip.id, selectedDay.id, {
+                  name: place.name,
+                  category: place.category,
+                  location: {
+                    name: place.name,
+                    address: place.address,
+                    coordinates: place.coordinates,
+                  },
+                  startTime: '12:00',
+                  durationMinutes: 60,
+                  notes: 'Added from Map Search',
+                })
               }
             />
           </div>

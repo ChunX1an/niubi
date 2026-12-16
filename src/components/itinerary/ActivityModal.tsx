@@ -185,7 +185,7 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder={`e.g., Jonker Street Night Market`}
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
             required
           />
         </div>
@@ -200,7 +200,7 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
                 onClick={() => setCategory(c.value)}
                 className={`py-2 px-2 rounded-xl text-xs font-semibold border transition-colors ${
                   category === c.value
-                    ? 'bg-teal-700 text-white border-teal-700'
+                    ? 'bg-sky-600 text-white border-sky-600'
                     : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                 }`}
               >
@@ -226,10 +226,10 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
               }}
               onFocus={() => setShowDropdown(true)}
               placeholder={`Search a place in ${destinationHint} or paste a google.com/maps link...`}
-              className="w-full pl-10 pr-9 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+              className="w-full pl-10 pr-9 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
             />
             {searching && (
-              <Loader2 className="w-4 h-4 text-teal-600 animate-spin absolute right-3 top-3" />
+              <Loader2 className="w-4 h-4 text-sky-500 animate-spin absolute right-3 top-3" />
             )}
             {!searching && coords && (
               <CheckCircle2 className="w-4 h-4 text-emerald-600 absolute right-3 top-3" />
@@ -247,15 +247,15 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
           )}
 
           {showDropdown && suggestions.length > 0 && (
-            <div className="mt-1.5 bg-white border border-teal-200 rounded-xl shadow-md max-h-44 overflow-y-auto divide-y divide-slate-100">
+            <div className="mt-1.5 bg-white border border-sky-200 rounded-xl shadow-md max-h-44 overflow-y-auto divide-y divide-slate-100">
               {suggestions.map((s) => (
                 <button
                   key={s.id}
                   type="button"
                   onClick={() => handlePickLocation(s)}
-                  className="w-full text-left px-3.5 py-2 hover:bg-teal-50 flex items-start gap-2"
+                  className="w-full text-left px-3.5 py-2 hover:bg-sky-50 flex items-start gap-2"
                 >
-                  <MapPin className="w-3.5 h-3.5 text-teal-600 shrink-0 mt-0.5" />
+                  <MapPin className="w-3.5 h-3.5 text-sky-500 shrink-0 mt-0.5" />
                   <div className="min-w-0">
                     <p className="text-xs font-semibold text-slate-900 truncate">{s.name}</p>
                     <p className="text-[11px] text-slate-500 truncate">{s.address}</p>
@@ -273,7 +273,7 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
               type="time"
               value={startTime}
               onChange={(e) => setStartTime(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
               required
             />
           </div>
@@ -288,7 +288,7 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
               step={15}
               value={durationMinutes}
               onChange={(e) => setDurationMinutes(Number(e.target.value) || 60)}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
               required
             />
           </div>
@@ -301,7 +301,7 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             placeholder="Tickets, dress code, recommended dishes..."
-            className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+            className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
           />
         </div>
 
@@ -316,7 +316,7 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl text-sm font-semibold bg-teal-700 text-white hover:bg-teal-800 disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl text-sm font-semibold bg-sky-600 text-white hover:bg-sky-700 disabled:opacity-60"
           >
             {saving && <Loader2 className="w-4 h-4 animate-spin" />}
             {editingItem ? 'Save Changes' : 'Add to Day'}

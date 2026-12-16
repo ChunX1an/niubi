@@ -67,7 +67,7 @@ export const TripListView: React.FC = () => {
       {/* Hero Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-teal-700 mb-1">
+          <p className="text-xs font-semibold uppercase tracking-wider text-sky-600 mb-1">
             Signed in as {currentUser.name}
           </p>
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
@@ -87,13 +87,13 @@ export const TripListView: React.FC = () => {
             }}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 shadow-xs transition-colors"
           >
-            <Link2 className="w-4 h-4 text-teal-700" />
+            <Link2 className="w-4 h-4 text-sky-600" />
             Join via Invite Link
           </button>
           <button
             type="button"
             onClick={handleOpenCreate}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-teal-700 text-white hover:bg-teal-800 shadow-sm transition-colors"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-sky-600 text-white hover:bg-sky-700 shadow-sm transition-colors"
           >
             <Plus className="w-4 h-4" />
             New Trip
@@ -104,12 +104,12 @@ export const TripListView: React.FC = () => {
       {/* Trip Cards Grid */}
       {accessibleTrips.length === 0 ? (
         <div className="rounded-2xl border-2 border-dashed border-slate-200 bg-white p-12 text-center">
-          <div className="w-12 h-12 rounded-2xl bg-teal-50 text-teal-700 flex items-center justify-center mx-auto mb-4">
+          <div className="w-12 h-12 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center mx-auto mb-4">
             <Compass className="w-6 h-6" />
           </div>
           <h2 className="text-lg font-semibold text-slate-900">No trips yet for {currentUser.name}</h2>
           <p className="text-sm text-slate-500 mt-1 max-w-md mx-auto">
-            Create your first trip or paste an invite code (try <code className="px-1.5 py-0.5 rounded bg-slate-100 text-teal-800 font-semibold">TOKYO2026</code>) to join a shared itinerary.
+            Create your first trip or paste an invite code (try <code className="px-1.5 py-0.5 rounded bg-slate-100 text-sky-700 font-semibold">TOKYO2026</code>) to join a shared itinerary.
           </p>
           <div className="mt-6 flex justify-center gap-3">
             <button
@@ -122,7 +122,7 @@ export const TripListView: React.FC = () => {
             <button
               type="button"
               onClick={handleOpenCreate}
-              className="px-4 py-2 rounded-xl text-sm font-semibold bg-teal-700 text-white hover:bg-teal-800"
+              className="px-4 py-2 rounded-xl text-sm font-semibold bg-sky-600 text-white hover:bg-sky-700"
             >
               Create Trip
             </button>
@@ -143,9 +143,9 @@ export const TripListView: React.FC = () => {
               <article
                 key={trip.id}
                 onClick={() => setActiveTripId(trip.id)}
-                className="group cursor-pointer rounded-2xl bg-white border border-slate-200 hover:border-teal-400 hover:shadow-lg transition-all overflow-hidden flex flex-col"
+                className="group cursor-pointer rounded-2xl bg-white border border-slate-200 hover:border-sky-400 hover:shadow-lg transition-all overflow-hidden flex flex-col"
               >
-                <div className="h-24 bg-gradient-to-br from-teal-700 via-teal-600 to-emerald-500 p-4 flex flex-col justify-between relative">
+                <div className="h-24 bg-gradient-to-br from-sky-500 via-sky-400 to-blue-500 p-4 flex flex-col justify-between relative">
                   <div className="flex items-center justify-between">
                     <span
                       className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
@@ -179,14 +179,14 @@ export const TripListView: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1.5 text-teal-50 text-xs font-medium">
+                  <div className="flex items-center gap-1.5 text-sky-50 text-xs font-medium">
                     <MapPin className="w-3.5 h-3.5" />
                     <span className="truncate">{trip.destination}</span>
                   </div>
                 </div>
 
                 <div className="p-5 flex-1 flex flex-col">
-                  <h2 className="text-lg font-bold text-slate-900 group-hover:text-teal-700 transition-colors">
+                  <h2 className="text-lg font-bold text-slate-900 group-hover:text-sky-600 transition-colors">
                     {trip.name}
                   </h2>
 
@@ -217,7 +217,7 @@ export const TripListView: React.FC = () => {
                         logged
                       </span>
                     </div>
-                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 group-hover:translate-x-0.5 transition-transform">
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-sky-600 group-hover:translate-x-0.5 transition-transform">
                       Open <ArrowRight className="w-3.5 h-3.5" />
                     </span>
                   </div>
@@ -273,7 +273,7 @@ export const TripListView: React.FC = () => {
               value={joinerName}
               onChange={(e) => setJoinerName(e.target.value)}
               placeholder={`e.g., Jason Lee (leave blank to join as ${currentUser.name})`}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
             />
           </div>
 
@@ -286,7 +286,7 @@ export const TripListView: React.FC = () => {
               value={inviteInput}
               onChange={(e) => setInviteInput(e.target.value)}
               placeholder="e.g., TOKYO2026 or http://localhost:5173/?invite=TOKYO2026"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
               required
             />
           </div>
@@ -301,7 +301,7 @@ export const TripListView: React.FC = () => {
             </button>
             <button
               type="submit"
-              className="px-5 py-2 rounded-xl text-sm font-semibold bg-teal-700 text-white hover:bg-teal-800"
+              className="px-5 py-2 rounded-xl text-sm font-semibold bg-sky-600 text-white hover:bg-sky-700"
             >
               Join Trip
             </button>

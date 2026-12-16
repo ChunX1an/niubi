@@ -9,7 +9,7 @@ interface RandomWheelPickerProps {
 }
 
 const SLICE_COLORS = [
-  '#0f766e',
+  '#0284c7',
   '#f97316',
   '#4f46e5',
   '#059669',
@@ -103,7 +103,7 @@ export const RandomWheelPicker: React.FC<RandomWheelPickerProps> = ({ trip, sele
     ctx.arc(cx, cy, 22, 0, Math.PI * 2);
     ctx.fillStyle = '#ffffff';
     ctx.fill();
-    ctx.strokeStyle = '#0f766e';
+    ctx.strokeStyle = '#0284c7';
     ctx.lineWidth = 4;
     ctx.stroke();
   }, [options, rotation]);
@@ -210,7 +210,7 @@ export const RandomWheelPicker: React.FC<RandomWheelPickerProps> = ({ trip, sele
           type="button"
           onClick={handleSpin}
           disabled={spinning || options.length < 2}
-          className="mt-5 inline-flex items-center gap-2 px-7 py-3 rounded-2xl text-sm font-bold bg-teal-700 text-white hover:bg-teal-800 disabled:opacity-40 disabled:cursor-not-allowed shadow-md transition-all active:scale-95"
+          className="mt-5 inline-flex items-center gap-2 px-7 py-3 rounded-2xl text-sm font-bold bg-sky-600 text-white hover:bg-sky-700 disabled:opacity-40 disabled:cursor-not-allowed shadow-md transition-all active:scale-95"
         >
           <Dices className={`w-4 h-4 ${spinning ? 'animate-spin' : ''}`} />
           {spinning ? 'Spinning...' : 'Spin the Wheel'}
@@ -247,7 +247,7 @@ export const RandomWheelPicker: React.FC<RandomWheelPickerProps> = ({ trip, sele
                 <button
                   type="button"
                   onClick={handleAddWinnerToItinerary}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-teal-700 text-white hover:bg-teal-800"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-sky-600 text-white hover:bg-sky-700"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   Add to Itinerary
@@ -274,7 +274,7 @@ export const RandomWheelPicker: React.FC<RandomWheelPickerProps> = ({ trip, sele
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
             placeholder="Add restaurant or attraction..."
-            className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+            className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
             required
           />
           <div className="flex items-center gap-2">
@@ -294,7 +294,7 @@ export const RandomWheelPicker: React.FC<RandomWheelPickerProps> = ({ trip, sele
             </select>
             <button
               type="submit"
-              className="inline-flex items-center gap-1 px-4 py-2 rounded-xl text-xs font-semibold bg-teal-700 text-white hover:bg-teal-800"
+              className="inline-flex items-center gap-1 px-4 py-2 rounded-xl text-xs font-semibold bg-sky-600 text-white hover:bg-sky-700"
             >
               <Plus className="w-3.5 h-3.5" />
               Add

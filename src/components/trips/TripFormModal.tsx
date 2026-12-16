@@ -179,7 +179,7 @@ export const TripFormModal: React.FC<TripFormModalProps> = ({
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="e.g., Penang Food & Heritage Weekend"
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500"
+            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
             required
           />
         </div>
@@ -200,11 +200,11 @@ export const TripFormModal: React.FC<TripFormModalProps> = ({
               }}
               onFocus={() => setShowDropdown(true)}
               placeholder="Type Penang, Melaka, Kuala Lumpur, Tokyo..."
-              className="w-full pl-10 pr-9 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500"
+              className="w-full pl-10 pr-9 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
               required
             />
             {searchingDest && (
-              <Loader2 className="w-4 h-4 text-teal-600 animate-spin absolute right-3 top-3" />
+              <Loader2 className="w-4 h-4 text-sky-500 animate-spin absolute right-3 top-3" />
             )}
             {!searchingDest && destinationCoordinates && (
               <CheckCircle2 className="w-4 h-4 text-emerald-600 absolute right-3 top-3" />
@@ -219,15 +219,15 @@ export const TripFormModal: React.FC<TripFormModalProps> = ({
           )}
 
           {showDropdown && suggestions.length > 0 && (
-            <div className="mt-1.5 bg-white border border-teal-200 rounded-xl shadow-md max-h-48 overflow-y-auto divide-y divide-slate-100">
+            <div className="mt-1.5 bg-white border border-sky-200 rounded-xl shadow-md max-h-48 overflow-y-auto divide-y divide-slate-100">
               {suggestions.map((s) => (
                 <button
                   key={s.id}
                   type="button"
                   onClick={() => handleSelectSuggestion(s)}
-                  className="w-full text-left px-3.5 py-2.5 hover:bg-teal-50 transition-colors flex items-start gap-2.5"
+                  className="w-full text-left px-3.5 py-2.5 hover:bg-sky-50 transition-colors flex items-start gap-2.5"
                 >
-                  <MapPin className="w-4 h-4 text-teal-600 shrink-0 mt-0.5" />
+                  <MapPin className="w-4 h-4 text-sky-500 shrink-0 mt-0.5" />
                   <div className="min-w-0">
                     <p className="text-xs font-semibold text-slate-900 truncate">{s.name}</p>
                     <p className="text-[11px] text-slate-500 truncate">{s.subtitle}</p>
@@ -245,7 +245,7 @@ export const TripFormModal: React.FC<TripFormModalProps> = ({
               type="date"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
               required
             />
           </div>
@@ -256,18 +256,18 @@ export const TripFormModal: React.FC<TripFormModalProps> = ({
               value={endDate}
               min={startDate}
               onChange={(e) => setEndDate(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
               required
             />
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-teal-50 border border-teal-100">
-          <div className="flex items-center gap-2 text-teal-800 text-sm font-medium">
+        <div className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-sky-50 border border-sky-100">
+          <div className="flex items-center gap-2 text-sky-700 text-sm font-medium">
             <Calendar className="w-4 h-4" />
             <span>Auto-calculated Duration</span>
           </div>
-          <span className="text-sm font-bold text-teal-900">
+          <span className="text-sm font-bold text-sky-900">
             {durationDays > 0
               ? `${durationDays} ${durationDays === 1 ? 'Day' : 'Days'} (${Math.max(0, durationDays - 1)} Nights)`
               : 'Invalid dates'}
@@ -286,7 +286,7 @@ export const TripFormModal: React.FC<TripFormModalProps> = ({
               max={50}
               value={travellersCount}
               onChange={(e) => setTravellersCount(Number(e.target.value) || 1)}
-              className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+              className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
               required
             />
           </div>
@@ -303,7 +303,7 @@ export const TripFormModal: React.FC<TripFormModalProps> = ({
           <button
             type="submit"
             disabled={submitting}
-            className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl text-sm font-semibold bg-teal-700 text-white hover:bg-teal-800 disabled:opacity-60 shadow-sm transition-colors"
+            className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl text-sm font-semibold bg-sky-600 text-white hover:bg-sky-700 disabled:opacity-60 shadow-sm transition-colors"
           >
             {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
             {editingTrip ? 'Save Changes' : 'Create Trip'}

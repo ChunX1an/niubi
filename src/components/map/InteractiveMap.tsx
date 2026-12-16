@@ -4,14 +4,23 @@ import 'leaflet/dist/leaflet.css';
 import {
   Check,
   Clock,
+  Loader2,
+  MapPin,
   Navigation,
+  Plus,
   Route,
+  Search,
   Sparkles,
   X,
 } from 'lucide-react';
-import { geocodePlace } from '../../services/placesService';
+import {
+  geocodePlace,
+  searchMapLocations,
+  type LocationSuggestion,
+} from '../../services/placesService';
 import { routingService } from '../../services/routingService';
 import type {
+  ActivityCategory,
   Coordinates,
   LocationPoint,
   PlaceResult,
@@ -31,18 +40,30 @@ interface InteractiveMapProps {
   previewPlace?: PlaceResult | null;
   onClearPreviewPlace?: () => void;
   onAcceptOptimizedOrder: (orderedItemIds: string[]) => void;
+  onQuickAddPlace?: (place: {
+    name: string;
+    address: string;
+    coordinates: Coordinates;
+    category: ActivityCategory;
+  }) => void;
 }
 
 /** Creates a clean numbered/lettered circular pin icon (only static safe characters). */
-function createPinIcon(badge: string, bgHex: string, highlighted = false): L.DivIcon {
+function createPinIcon(
+  badge: string,
+  bgHex: string,
+  highlighted = false,
+  offsetX = 0,
+  offsetY = 0
+): L.DivIcon {
   const safeBadge = badge.replace(/[^A-Za-z0-9★]/g, '').slice(0, 3);
   const ring = highlighted ? `box-shadow: 0 0 0 6px ${bgHex}40;` : 'box-shadow: 0 2px 6px rgba(15,23,42,0.35);';
   return L.divIcon({
     className: 'wayfarer-pin',
     html: `<div style="width:28px;height:28px;border-radius:9999px;background:${bgHex};color:#ffffff;border:2.5px solid #ffffff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;font-family:Inter,system-ui,sans-serif;${ring}">${safeBadge}</div>`,
     iconSize: [28, 28],
-    iconAnchor: [14, 14],
-    popupAnchor: [0, -16],
+    iconAnchor: [14 - offsetX, 14 - offsetY],
+    popupAnchor: [offsetX, -16 + offsetY],
   });
 }
 
@@ -81,6 +102,7 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
   previewPlace,
   onClearPreviewPlace,
   onAcceptOptimizedOrder,
+  onQuickAddPlace,
 }) => {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
@@ -92,6 +114,46 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
   const [suggestion, setSuggestion] = useState<RouteOptimizationSuggestion | null>(null);
   const [suggestedGeometry, setSuggestedGeometry] = useState<Array<[number, number]> | null>(null);
   const [alreadyOptimalMsg, setAlreadyOptimalMsg] = useState(false);
+
+  // Live Map Search state (multi-pin nearby search + phone/desktop Google Maps link navigation)
+  const [mapQuery, setMapQuery] = useState('');
+  const [mapSearching, setMapSearching] = useState(false);
+  const [searchPins, setSearchPins] = useState<LocationSuggestion[]>([]);
+  const [selectedSearchPinId, setSelectedSearchPinId] = useState<string | null>(null);
+  const [searchNotice, setSearchNotice] = useState<string | null>(null);
+
+  const handleMapSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = mapQuery.trim();
+    if (!q) return;
+
+    setMapSearching(true);
+    setSearchNotice(null);
+    setSelectedSearchPinId(null);
+
+    const mapCenterObj = mapInstanceRef.current?.getCenter();
+    const bias = mapCenterObj
+      ? { lat: mapCenterObj.lat, lng: mapCenterObj.lng }
+      : resolvedCenter ?? undefined;
+
+    try {
+      const { results, notice } = await searchMapLocations(q, tripDestination, bias);
+      setSearchPins(results);
+      setSearchNotice(notice ?? null);
+      if (results.length === 1) {
+        setSelectedSearchPinId(results[0].id);
+      }
+    } finally {
+      setMapSearching(false);
+    }
+  };
+
+  const handleClearSearch = () => {
+    setMapQuery('');
+    setSearchPins([]);
+    setSelectedSearchPinId(null);
+    setSearchNotice(null);
+  };
 
   // Resolve trip destination coordinates if not already saved (e.g., trips created before autocomplete)
   useEffect(() => {
@@ -166,7 +228,7 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
 
     if (currentPath.length >= 2) {
       L.polyline(currentPath, {
-        color: suggestion ? '#94a3b8' : '#0f766e',
+        color: suggestion ? '#94a3b8' : '#0284c7',
         weight: suggestion ? 3.5 : 4.5,
         opacity: suggestion ? 0.7 : 0.9,
         dashArray: suggestion ? '7 7' : undefined,
@@ -190,7 +252,8 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
       }
     }
 
-    // 3. Plot markers for Start, Activities, End
+    // 3. Plot markers for Start, Activities, End (fan out overlapping pins so H / Start is never hidden!)
+    const coordUsage = new Map<string, number>();
     let activityIndex = 0;
     for (const stop of routeSummary.stops) {
       if (stop.type === 'activity') activityIndex++;
@@ -209,21 +272,29 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
       const latLng: L.LatLngExpression = [stop.coordinates.lat, stop.coordinates.lng];
       boundsPoints.push(latLng);
 
+      // Compute pixel fan-out offset when multiple pins share the same coordinate
+      const coordKey = `${stop.coordinates.lat.toFixed(4)},${stop.coordinates.lng.toFixed(4)}`;
+      const seenCount = coordUsage.get(coordKey) ?? 0;
+      coordUsage.set(coordKey, seenCount + 1);
+      const angle = seenCount * ((Math.PI * 2) / 3);
+      const offsetX = seenCount === 0 ? 0 : Math.round(Math.cos(angle) * 20);
+      const offsetY = seenCount === 0 ? 0 : Math.round(Math.sin(angle) * 16);
+
       const isHighlighted = focusedItemId === stop.id;
       const bgHex =
         stop.type === 'start'
-          ? '#059669'
+          ? '#1d4ed8'
           : stop.type === 'end'
           ? '#334155'
           : isHighlighted
           ? '#ea580c'
-          : '#0f766e';
+          : '#0284c7';
       const badge =
         stop.type === 'start' ? 'H' : stop.type === 'end' ? 'E' : String(activityIndex);
 
       const marker = L.marker(latLng, {
-        icon: createPinIcon(badge, bgHex, isHighlighted),
-        zIndexOffset: isHighlighted ? 500 : stop.type === 'activity' ? 200 : 100,
+        icon: createPinIcon(badge, bgHex, isHighlighted, offsetX, offsetY),
+        zIndexOffset: isHighlighted ? 500 : stop.type === 'start' ? 300 : stop.type === 'activity' ? 200 : 100,
       }).addTo(layer);
 
       const subtitle =
@@ -254,8 +325,34 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
       marker.openPopup();
     }
 
-    // Fit map view cleanly to all plotted pins, OR lock onto the trip's chosen destination!
-    if (boundsPoints.length === 1) {
+    // 5. Plot live Map Search result pins (e.g., all nearby McDonald's or pasted Google Maps pin!)
+    const searchBoundsPoints: L.LatLngExpression[] = [];
+    searchPins.forEach((pin, idx) => {
+      const latLng: L.LatLngExpression = [pin.coordinates.lat, pin.coordinates.lng];
+      searchBoundsPoints.push(latLng);
+      const isSelected = selectedSearchPinId === pin.id;
+      const marker = L.marker(latLng, {
+        icon: createPinIcon(searchPins.length === 1 ? '★' : String.fromCharCode(65 + (idx % 26)), '#f97316', isSelected),
+        zIndexOffset: isSelected ? 800 : 650,
+      }).addTo(layer);
+      marker.bindPopup(createSafePopupElement(pin.name, pin.address));
+      marker.on('click', () => setSelectedSearchPinId(pin.id));
+      if (isSelected) {
+        marker.openPopup();
+      }
+    });
+
+    // Prioritize focusing on active search pins so searching "McDonald" or pasting a link immediately navigates there!
+    if (selectedSearchPinId) {
+      const picked = searchPins.find((p) => p.id === selectedSearchPinId);
+      if (picked) {
+        map.flyTo([picked.coordinates.lat, picked.coordinates.lng], 15, { duration: 0.7 });
+      }
+    } else if (searchBoundsPoints.length === 1) {
+      map.flyTo(searchBoundsPoints[0], 15, { duration: 0.7 });
+    } else if (searchBoundsPoints.length > 1) {
+      map.fitBounds(L.latLngBounds(searchBoundsPoints), { padding: [46, 46], maxZoom: 15 });
+    } else if (boundsPoints.length === 1) {
       map.setView(boundsPoints[0], 14, { animate: true });
     } else if (boundsPoints.length > 1) {
       map.fitBounds(L.latLngBounds(boundsPoints), { padding: [46, 46], maxZoom: 15 });
@@ -271,6 +368,8 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
     suggestion,
     suggestedGeometry,
     resolvedCenter,
+    searchPins,
+    selectedSearchPinId,
   ]);
 
   const handleRequestOptimize = async () => {
@@ -323,17 +422,17 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
             <h3 className="text-sm font-bold text-slate-900">
               Interactive Map · Day {selectedDay.dayNumber}
             </h3>
-            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200">
               {routeSummary.source === 'osrm' ? 'OSM + Live Road Route' : 'OpenStreetMap'}
             </span>
           </div>
           <div className="flex items-center gap-3 mt-1 text-xs text-slate-600">
             <span className="inline-flex items-center gap-1 font-medium">
-              <Navigation className="w-3.5 h-3.5 text-teal-700" />
+              <Navigation className="w-3.5 h-3.5 text-sky-600" />
               {routeSummary.totalDistanceKm.toFixed(1)} km total
             </span>
             <span className="inline-flex items-center gap-1 font-medium">
-              <Clock className="w-3.5 h-3.5 text-teal-700" />~{routeSummary.totalDurationMinutes}{' '}
+              <Clock className="w-3.5 h-3.5 text-sky-600" />~{routeSummary.totalDurationMinutes}{' '}
               min driving
             </span>
           </div>
@@ -349,6 +448,118 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
           Optimise Route
         </button>
       </div>
+
+      {/* Live Map Search Bar (search any brand/place nearby OR paste a Google Maps link) */}
+      <form
+        onSubmit={(e) => void handleMapSearch(e)}
+        className="px-3 sm:px-4 py-2.5 bg-slate-50 border-b border-slate-100 flex items-center gap-2"
+      >
+        <div className="relative flex-1 min-w-0">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+          <input
+            type="text"
+            value={mapQuery}
+            onChange={(e) => setMapQuery(e.target.value)}
+            placeholder={`Search e.g. "McDonald", "Starbucks" or paste Google Maps link...`}
+            className="w-full pl-9 pr-8 py-2 rounded-xl bg-white border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-sky-500"
+          />
+          {mapQuery && (
+            <button
+              type="button"
+              onClick={handleClearSearch}
+              aria-label="Clear map search"
+              className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+        <button
+          type="submit"
+          disabled={mapSearching || !mapQuery.trim()}
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-sky-600 text-white hover:bg-sky-700 disabled:opacity-50 shrink-0"
+        >
+          {mapSearching ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Search'}
+        </button>
+      </form>
+
+      {searchNotice && (
+        <div className="px-4 py-2 bg-amber-50 border-b border-amber-200 text-xs text-amber-800 flex items-center justify-between gap-2">
+          <span>{searchNotice}</span>
+          <button
+            type="button"
+            onClick={() => setSearchNotice(null)}
+            className="font-semibold hover:underline shrink-0"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* Search Results Strip (click any pin to fly there, or 1-click Add to Day) */}
+      {searchPins.length > 0 && (
+        <div className="px-3 sm:px-4 py-2.5 bg-sky-50/60 border-b border-sky-100 space-y-2">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-sky-900">
+              Found {searchPins.length} {searchPins.length === 1 ? 'location' : 'locations'} on map
+            </span>
+            <button
+              type="button"
+              onClick={handleClearSearch}
+              className="text-sky-700 hover:underline font-medium"
+            >
+              Clear pins
+            </button>
+          </div>
+          <div className="flex gap-2 overflow-x-auto pb-1">
+            {searchPins.map((pin, idx) => {
+              const active = selectedSearchPinId === pin.id;
+              return (
+                <div
+                  key={pin.id}
+                  onClick={() => setSelectedSearchPinId(pin.id)}
+                  className={`shrink-0 w-56 cursor-pointer rounded-xl bg-white border p-2.5 transition-all flex flex-col justify-between gap-2 ${
+                    active
+                      ? 'border-orange-400 ring-2 ring-orange-100 shadow-xs'
+                      : 'border-slate-200 hover:border-sky-300'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="w-5 h-5 rounded-full bg-orange-500 text-white text-[10px] font-bold flex items-center justify-center shrink-0">
+                        {searchPins.length === 1 ? '★' : String.fromCharCode(65 + (idx % 26))}
+                      </span>
+                      <p className="text-xs font-bold text-slate-900 truncate">{pin.name}</p>
+                    </div>
+                    <p className="text-[11px] text-slate-500 line-clamp-2 mt-1 break-words">
+                      <MapPin className="w-3 h-3 inline mr-0.5 text-slate-400" />
+                      {pin.address}
+                    </p>
+                  </div>
+                  {onQuickAddPlace && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onQuickAddPlace({
+                          name: pin.name,
+                          address: pin.address,
+                          coordinates: pin.coordinates,
+                          category: 'attraction',
+                        });
+                      }}
+                      className="inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-sky-600 text-white hover:bg-sky-700"
+                    >
+                      <Plus className="w-3 h-3" />
+                      Add to Day {selectedDay.dayNumber}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Already Optimal Feedback */}
       {alreadyOptimalMsg && (
@@ -448,10 +659,10 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
       <div className="px-4 py-2 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
         <div className="inline-flex items-center gap-3">
           <span className="inline-flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-600" /> Stay / Start
+            <span className="w-2.5 h-2.5 rounded-full bg-blue-600" /> Stay / Start
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-full bg-teal-700" /> Itinerary Stop
+            <span className="w-2.5 h-2.5 rounded-full bg-sky-600" /> Itinerary Stop
           </span>
           {previewPlace && (
             <span className="inline-flex items-center gap-1">

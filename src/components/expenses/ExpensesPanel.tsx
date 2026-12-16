@@ -152,7 +152,7 @@ export const ExpensesPanel: React.FC<ExpensesPanelProps> = ({ trip }) => {
       <div className="rounded-2xl bg-white border border-slate-200 p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-            <Receipt className="w-5 h-5 text-teal-700" />
+            <Receipt className="w-5 h-5 text-sky-600" />
             Shared Expenses &amp; Receipt Scanner
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
@@ -174,7 +174,7 @@ export const ExpensesPanel: React.FC<ExpensesPanelProps> = ({ trip }) => {
             type="button"
             disabled={scanning}
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-teal-700 text-white hover:bg-teal-800 shadow-xs disabled:opacity-50"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-sky-600 text-white hover:bg-sky-700 shadow-xs disabled:opacity-50"
           >
             {scanning ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -209,7 +209,7 @@ export const ExpensesPanel: React.FC<ExpensesPanelProps> = ({ trip }) => {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="rounded-2xl bg-slate-900 text-white p-4 flex flex-col justify-between">
           <span className="text-xs text-slate-300 font-medium flex items-center gap-1.5">
-            <DollarSign className="w-4 h-4 text-teal-400" /> Total Trip Expenses
+            <DollarSign className="w-4 h-4 text-sky-400" /> Total Trip Expenses
           </span>
           <div className="mt-2">
             <p className="text-2xl font-bold">${summary.grandTotal.toFixed(2)}</p>
@@ -298,7 +298,7 @@ export const ExpensesPanel: React.FC<ExpensesPanelProps> = ({ trip }) => {
                     </p>
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className="text-base font-bold text-teal-800">
+                    <span className="text-base font-bold text-sky-700">
                       ${receiptTotal.toFixed(2)}
                     </span>
                     <button
@@ -334,7 +334,7 @@ export const ExpensesPanel: React.FC<ExpensesPanelProps> = ({ trip }) => {
                             ${item.unitPrice.toFixed(2)} each · Line total:{' '}
                             <strong className="text-slate-700">${lineTotal.toFixed(2)}</strong>
                             {splitCount > 0 ? (
-                              <span className="text-teal-700 font-semibold">
+                              <span className="text-sky-600 font-semibold">
                                 {' '}
                                 · ${perPerson.toFixed(2)} / person
                               </span>
@@ -358,8 +358,8 @@ export const ExpensesPanel: React.FC<ExpensesPanelProps> = ({ trip }) => {
                                 }
                                 className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all ${
                                   selected
-                                    ? 'bg-teal-700 text-white border-teal-700 shadow-2xs'
-                                    : 'bg-white text-slate-500 border-slate-200 hover:border-teal-300'
+                                    ? 'bg-sky-600 text-white border-sky-600 shadow-2xs'
+                                    : 'bg-white text-slate-500 border-slate-200 hover:border-sky-300'
                                 }`}
                               >
                                 {selected && <Check className="w-3 h-3" />}
@@ -455,15 +455,18 @@ export const ExpensesPanel: React.FC<ExpensesPanelProps> = ({ trip }) => {
                     { id: `draft-${Date.now()}`, name: '', quantity: 1, unitPrice: 0 },
                   ])
                 }
-                className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 hover:underline"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-sky-600 hover:underline"
               >
                 <Plus className="w-3.5 h-3.5" /> Add Item
               </button>
             </div>
 
-            <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+            <div className="space-y-2.5 max-h-56 overflow-y-auto pr-1">
               {draftItems.map((it) => (
-                <div key={it.id} className="grid grid-cols-12 gap-2 items-center">
+                <div
+                  key={it.id}
+                  className="grid grid-cols-12 gap-1.5 sm:gap-2 items-center"
+                >
                   <input
                     type="text"
                     value={it.name}
@@ -475,7 +478,7 @@ export const ExpensesPanel: React.FC<ExpensesPanelProps> = ({ trip }) => {
                       )
                     }
                     placeholder="Item name"
-                    className="col-span-6 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
+                    className="col-span-12 sm:col-span-6 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
                     required
                   />
                   <input
@@ -492,7 +495,7 @@ export const ExpensesPanel: React.FC<ExpensesPanelProps> = ({ trip }) => {
                       )
                     }
                     aria-label="Quantity"
-                    className="col-span-2 px-2 py-1.5 rounded-lg border border-slate-300 text-xs text-center"
+                    className="col-span-4 sm:col-span-2 px-2 py-1.5 rounded-lg border border-slate-300 text-xs text-center"
                   />
                   <input
                     type="number"
@@ -509,7 +512,7 @@ export const ExpensesPanel: React.FC<ExpensesPanelProps> = ({ trip }) => {
                       )
                     }
                     aria-label="Unit price"
-                    className="col-span-3 px-2 py-1.5 rounded-lg border border-slate-300 text-xs"
+                    className="col-span-6 sm:col-span-3 px-2 py-1.5 rounded-lg border border-slate-300 text-xs"
                   />
                   <button
                     type="button"
@@ -517,7 +520,7 @@ export const ExpensesPanel: React.FC<ExpensesPanelProps> = ({ trip }) => {
                       setDraftItems((prev) => prev.filter((row) => row.id !== it.id))
                     }
                     aria-label="Remove item"
-                    className="col-span-1 p-1 text-slate-400 hover:text-rose-600 flex justify-center"
+                    className="col-span-2 sm:col-span-1 p-1 text-slate-400 hover:text-rose-600 flex justify-center"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -546,7 +549,7 @@ export const ExpensesPanel: React.FC<ExpensesPanelProps> = ({ trip }) => {
             </button>
             <button
               type="submit"
-              className="px-5 py-2 rounded-xl text-sm font-semibold bg-teal-700 text-white hover:bg-teal-800"
+              className="px-5 py-2 rounded-xl text-sm font-semibold bg-sky-600 text-white hover:bg-sky-700"
             >
               Save to Shared Expenses
             </button>
